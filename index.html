@@ -1,0 +1,2139 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuthLab — Simulateur Interactif AuthN & AuthZ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+    @keyframes pulseFlow {
+      0%, 100% { opacity: 0.45; transform: scale(0.98); }
+      50% { opacity: 1; transform: scale(1.02); }
+    }
+    .flow-active {
+      animation: pulseFlow 1.6s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AuthLab</h1>
+            <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">Interactive Security Sandbox</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Simulateur pédagogique des mécanismes d'Authentification (AuthN) & d'Autorisation (AuthZ)</p>
+        </div>
+      </div>
+
+      <!-- Main Domain Tabs -->
+      <div class="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button id="tab-authn" onclick="switchDomain('authn')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-indigo-600 text-white shadow-sm">
+          <span>1. Authentification (AuthN)</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-black/25 font-mono">8</span>
+        </button>
+        <button id="tab-authz" onclick="switchDomain('authz')" class="px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-slate-400 hover:text-white">
+          <span>2. Autorisation (AuthZ)</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 font-mono">3</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <div class="bg-slate-900/70 border border-slate-800/80 rounded-2xl p-3">
+        <div id="sidebar-header" class="px-2 pb-2 mb-2 border-b border-slate-800 flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Modules AuthN</span>
+          <span class="text-[11px] text-slate-500 font-mono">Identité</span>
+        </div>
+        <nav id="module-nav" class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <!-- Populated dynamically -->
+        </nav>
+      </div>
+
+      <!-- Global Quick Status Card -->
+      <div class="bg-slate-900/50 border border-slate-800/80 rounded-2xl p-4 hidden lg:block">
+        <div class="flex items-center gap-2 text-xs font-semibold text-slate-300 mb-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Rappel Architectural</span>
+        </div>
+        <p id="domain-summary" class="text-xs text-slate-400 leading-relaxed">
+          L'<strong>Authentification (AuthN)</strong> prouve <em>qui</em> est l'utilisateur (identifiants, jetons, facteurs biométriques ou cryptographiques) avant toute vérification de droits.
+        </p>
+      </div>
+    </aside>
+
+    <!-- Simulation Stage -->
+    <main class="lg:col-span-9 flex flex-col gap-5">
+      <!-- Module Banner -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span id="mod-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">AuthN #1</span>
+            <span id="mod-tag" class="text-[11px] font-mono text-slate-400">Cryptographie & Stockage</span>
+          </div>
+          <h2 id="mod-title" class="text-lg sm:text-xl font-bold text-white">Password Hashing & Salting</h2>
+          <p id="mod-desc" class="text-xs sm:text-sm text-slate-400 mt-1">Transformation irréversible d'un mot de passe avec un sel unique pour protéger les identifiants en base de données.</p>
+        </div>
+        <button onclick="resetCurrentModule()" class="self-start sm:self-center shrink-0 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Réinitialiser
+        </button>
+      </div>
+
+      <!-- Interactive Split View -->
+      <div id="workspace-content" class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <!-- Left/Top Interactive Controls -->
+        <div id="controls-panel" class="xl:col-span-5 bg-slate-900/75 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+          <!-- Dynamic controls -->
+        </div>
+
+        <!-- Right/Bottom Live Visualization & Logs -->
+        <div id="visual-panel" class="xl:col-span-7 bg-slate-900/75 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+          <!-- Dynamic visualizer -->
+        </div>
+      </div>
+
+      <!-- Key Takeaways & Security Box -->
+      <div id="security-box" class="bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950/30 border border-indigo-500/25 rounded-2xl p-4 sm:p-5">
+        <!-- Dynamic security insights -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL APPLICATION STATE & DEFINITIONS
+    // =========================================================================
+    const MODULES = {
+      authn: [
+        {
+          id: 'hashing',
+          code: 'AuthN #1',
+          tag: 'Cryptographie & BDD',
+          name: 'Password Hashing',
+          shortName: '1. Password Hashing',
+          desc: 'Hachage unidirectionnel avec sel (Salt) aléatoire et facteur de coût pour neutraliser les Rainbow Tables et ralentir le brute-force.',
+          security: {
+            practices: [
+              'Utiliser Argon2id (recommandé OWASP), bcrypt ou scrypt avec un sel cryptographique unique par utilisateur.',
+              'Ne jamais stocker de mots de passe en clair ni utiliser de fonctions rapides (MD5, SHA-1, SHA-256 brut).'
+            ],
+            vulnerabilities: 'Protège contre les fuites de base de données (Credential Dumping), les Rainbow Tables et les attaques GPU par force brute.'
+          }
+        },
+        {
+          id: 'session',
+          code: 'AuthN #2',
+          tag: 'Stateful • Cookies',
+          name: 'Sessions & Cookies (Stateful)',
+          shortName: '2. Sessions & Cookies',
+          desc: 'Le serveur crée une session en mémoire/Redis et transmet un identifiant opaque via un cookie sécurisé.',
+          security: {
+            practices: [
+              'Toujours activer HttpOnly (bloque l\'accès JS/XSS), Secure (HTTPS uniquement) et SameSite=Lax ou Strict.',
+              'Régénérer l\'ID de session juste après la connexion pour éviter la fixation de session.'
+            ],
+            vulnerabilities: 'Permet une révocation instantanée côté serveur (déconnexion forcée), tout en limitant les risques XSS et CSRF.'
+          }
+        },
+        {
+          id: 'jwt',
+          code: 'AuthN #3',
+          tag: 'Stateless • JWS',
+          name: 'JWT (JSON Web Token)',
+          shortName: '3. JWT (Stateless)',
+          desc: 'Jeton auto-porteur signé cryptographiquement (Header.Payload.Signature) vérifiable sans requête en base de données.',
+          security: {
+            practices: [
+              'Le Payload est encodé en Base64URL (lisible par tous), jamais chiffré : n\'y mettre aucun secret.',
+              'Toujours valider l\'algorithme (alg) et la signature côté serveur avant de faire confiance aux claims.'
+            ],
+            vulnerabilities: 'Empêche toute falsification des claims (ex: élévation de rôle en "admin") grâce à la vérification de signature HMAC/RSA.'
+          }
+        },
+        {
+          id: 'refresh',
+          code: 'AuthN #4',
+          tag: 'Cycle de vie & Rotation',
+          name: 'Access Token & Refresh Token',
+          shortName: '4. Access & Refresh Token',
+          desc: 'Combinaison d\'un Access Token à durée de vie très courte et d\'un Refresh Token renouvelable avec détection de vol.',
+          security: {
+            practices: [
+              'Garder l\'Access Token court (5-15 min) et activer la rotation des Refresh Tokens (RTR) à usage unique.',
+              'Si un Refresh Token déjà consommé est réutilisé, révoquer immédiatement toute la famille de jetons.'
+            ],
+            vulnerabilities: 'Réduit drastiquement la fenêtre d\'exploitation en cas d\'interception et détecte le clonage de session.'
+          }
+        },
+        {
+          id: 'mfa',
+          code: 'AuthN #5',
+          tag: 'TOTP • RFC 6238',
+          name: '2FA / MFA (TOTP)',
+          shortName: '5. 2FA / MFA (TOTP)',
+          desc: 'Authentification multi-facteurs combinant un secret connu (mot de passe) et un code temporaire à 6 chiffres synchronisé dans le temps.',
+          security: {
+            practices: [
+              'Proposer des applications TOTP ou Passkeys/WebAuthn plutôt que le SMS (vulnérable au SIM Swapping).',
+              'Fournir des codes de secours à usage unique hachés en base en cas de perte de l\'appareil.'
+            ],
+            vulnerabilities: 'Bloque 99 % des attaques par credential stuffing et mots de passe compromis.'
+          }
+        },
+        {
+          id: 'oauth',
+          code: 'AuthN #6',
+          tag: 'Délégation • PKCE',
+          name: 'OAuth 2.0 & OIDC (Auth Code + PKCE)',
+          shortName: '6. OAuth 2.0 & OIDC',
+          desc: 'Flux moderne de délégation d\'autorisation et d\'identité avec preuve cryptographique PKCE (code_verifier / code_challenge).',
+          security: {
+            practices: [
+              'Utiliser Authorization Code + PKCE (S256) pour toutes les applications (SPA, Mobile et Backend).',
+              'Vérifier systématiquement le paramètre "state" (anti-CSRF) et le "nonce" dans l\'ID Token OIDC.'
+            ],
+            vulnerabilities: 'Empêche l\'interception du code d\'autorisation par une application malveillante et évite l\'exposition du mot de passe au client.'
+          }
+        },
+        {
+          id: 'sso',
+          code: 'AuthN #7',
+          tag: 'Fédération • IdP',
+          name: 'SSO (Single Sign-On) & Single Logout',
+          shortName: '7. SSO (Single Sign-On)',
+          desc: 'Authentification unique auprès d\'un Identity Provider (IdP) central donnant accès de façon transparente à plusieurs applications.',
+          security: {
+            practices: [
+              'Centraliser les politiques de sécurité (MFA, complexité, audit) au niveau de l\'IdP unique.',
+              'Implémenter le Single Logout (SLO / Back-channel logout) pour fermer toutes les sessions applicatives.'
+            ],
+            vulnerabilities: 'Réduit la fatigue des mots de passe et supprime la multiplication des surfaces d\'attaque sur chaque application.'
+          }
+        },
+        {
+          id: 'apikey',
+          code: 'AuthN #8',
+          tag: 'Machine-to-Machine',
+          name: 'API Key & Rate Limiting',
+          shortName: '8. API Key & Quotas',
+          desc: 'Identification d\'applications ou services tiers via une clé secrète transmise en en-tête HTTP avec contrôle de débit.',
+          security: {
+            practices: [
+              'Transmettre la clé dans un en-tête (X-API-Key ou Authorization: Bearer), jamais dans l\'URL (logs serveur).',
+              'Stocker uniquement le hash de la clé côté serveur, limiter ses scopes et appliquer un Rate Limiting.'
+            ],
+            vulnerabilities: 'Prévient les abus par déni de service (DoS), le scraping massif et permet une révocation ciblée par client.'
+          }
+        }
+      ],
+      authz: [
+        {
+          id: 'rbac',
+          code: 'AuthZ #1',
+          tag: 'Rôles & Permissions',
+          name: 'RBAC (Role-Based Access Control)',
+          shortName: '1. RBAC (Rôles)',
+          desc: 'Attribution des permissions à des rôles métier (Admin, Éditeur, Lecteur) plutôt qu\'individuellement aux utilisateurs.',
+          security: {
+            practices: [
+              'Appliquer le principe du moindre privilège : chaque rôle ne dispose que des actions strictement nécessaires.',
+              'Toujours vérifier les permissions côté serveur (API/Middleware), jamais uniquement en masquant un bouton UI.'
+            ],
+            vulnerabilities: 'Prévient les élévations de privilèges verticales (Broken Access Control / OWASP Top 10 #1).'
+          }
+        },
+        {
+          id: 'abac',
+          code: 'AuthZ #2',
+          tag: 'Politiques Contextuelles',
+          name: 'ABAC (Attribute-Based Access Control)',
+          shortName: '2. ABAC (Attributs)',
+          desc: 'Évaluation dynamique combinant les attributs du Sujet, de la Ressource et de l\'Environnement (heure, réseau, habilitation).',
+          security: {
+            practices: [
+              'Externaliser les règles dans un moteur de politiques (ex: OPA / Rego, Cedar) pour éviter le code spaghetti.',
+              'Journaliser chaque décision (Permit / Deny) avec les attributs évalués pour la conformité et l\'audit.'
+            ],
+            vulnerabilities: 'Permet une architecture Zero Trust fine sans explosion combinatoire du nombre de rôles.'
+          }
+        },
+        {
+          id: 'acl',
+          code: 'AuthZ #3',
+          tag: 'Granularité par Ressource',
+          name: 'ACL (Access Control List)',
+          shortName: '3. ACL (Listes par Objet)',
+          desc: 'Liste de contrôle attachée directement à chaque objet/document précisant quels utilisateurs ont les droits Read, Write ou Delete.',
+          security: {
+            practices: [
+              'Vérifier systématiquement l\'appartenance ou l\'entrée ACL de la ressource ciblée par son identifiant.',
+              'Définir un comportement "Deny by default" si l\'utilisateur n\'apparaît pas dans l\'ACL du document.'
+            ],
+            vulnerabilities: 'Élimine les failles IDOR (Insecure Direct Object References) où un utilisateur accède aux fichiers d\'autrui en changeant un ID.'
+          }
+        }
+      ]
+    };
+
+    let currentDomain = 'authn';
+    let currentModuleId = 'hashing';
+    let activeIntervals = [];
+
+    // Module-specific interactive states
+    let state = {};
+
+    function initModuleStates() {
+      state = {
+        hashing: {
+          password: 'SuperSecretPassword2026!',
+          algo: 'argon2id',
+          cost: 12,
+          salt: generateRandomHex(16),
+          storedHash: '',
+          verifyInput: 'SuperSecretPassword2026!',
+          verifyResult: null,
+          bruteForceLog: null
+        },
+        session: {
+          username: 'alice.martin',
+          httpOnly: true,
+          secure: true,
+          sameSite: 'Strict',
+          sessions: {
+            'sess_9f82a7c4e1b0': { user: 'bob.dupont', role: 'user', created: '14:10:02', ip: '192.168.1.42' }
+          },
+          clientCookie: null,
+          lastRequestLog: null
+        },
+        jwt: {
+          secret: 'mon_secret_serveur_ultra_robust_256',
+          header: { alg: 'HS256', typ: 'JWT' },
+          payload: {
+            sub: 'usr_42',
+            name: 'Alice Martin',
+            role: 'user',
+            iat: 1796312160,
+            exp: 1796315760
+          },
+          rawToken: '',
+          tampered: false,
+          serverVerification: null
+        },
+        refresh: {
+          rotationEnabled: true,
+          accessTTL: 10,
+          maxAccessTTL: 10,
+          accessToken: 'eyJhbG...acc_v1_' + generateRandomHex(4),
+          refreshToken: 'rt_v1_' + generateRandomHex(8),
+          usedRefreshTokens: [],
+          familyRevoked: false,
+          logs: [
+            { time: 'T+0s', status: '200 OK', msg: 'Login initial réussi. Access Token (10s) et Refresh Token émis.' }
+          ]
+        },
+        mfa: {
+          step: 1,
+          username: 'alice@entreprise.fr',
+          password: '••••••••••••',
+          secretBase32: 'JBSWY3DPEHPK3PXP',
+          currentCode: '482910',
+          secondsLeft: 30,
+          userCodeInput: '',
+          statusMsg: null
+        },
+        oauth: {
+          step: 0, // 0: Init, 1: Redirect + PKCE, 2: Consent, 3: Auth Code Returned, 4: Token Exchange Complete
+          codeVerifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+          codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+          oauthState: 'st_' + generateRandomHex(6),
+          authCode: null,
+          tokens: null
+        },
+        sso: {
+          idpLoggedIn: false,
+          idpUser: 'claire.dubois@corp.io',
+          appASession: false,
+          appBSession: false,
+          logs: ['IdP prêt. Aucune session globale active.']
+        },
+        apikey: {
+          apiKey: 'sk_live_' + generateRandomHex(16),
+          active: true,
+          limitPerMin: 5,
+          requestsCount: 0,
+          sendInHeader: true,
+          lastResponse: null
+        },
+        rbac: {
+          selectedRole: 'editor',
+          matrix: {
+            admin:   { read_article: true,  create_article: true,  delete_user: true,  config_system: true },
+            editor:  { read_article: true,  create_article: true,  delete_user: false, config_system: false },
+            viewer:  { read_article: true,  create_article: false, delete_user: false, config_system: false }
+          },
+          lastHttpTest: null
+        },
+        abac: {
+          userDept: 'Finance',
+          userClearance: 3, // 1: Public, 2: Interne, 3: Confidentiel, 4: Secret
+          resOwnerDept: 'Finance',
+          resClassification: 3,
+          envHour: 14, // 0-23
+          envNetwork: 'corporate_vpn', // corporate_vpn | public_wifi
+          action: 'export_report'
+        },
+        acl: {
+          selectedDoc: 'rapport_financier.pdf',
+          testUser: 'thomas',
+          testAction: 'write',
+          docs: {
+            'rapport_financier.pdf': {
+              owner: 'alice',
+              entries: [
+                { user: 'alice', read: true, write: true, delete: true },
+                { user: 'thomas', read: true, write: false, delete: false },
+                { user: 'sarah', read: true, write: true, delete: false }
+              ]
+            },
+            'roadmap_produit_2027.docx': {
+              owner: 'sarah',
+              entries: [
+                { user: 'sarah', read: true, write: true, delete: true },
+                { user: 'alice', read: true, write: true, delete: false }
+              ]
+            }
+          },
+          lastAclResult: null
+        }
+      };
+
+      // Precompute initial hash & JWT
+      computeHashState();
+      buildJwtFromState();
+    }
+
+    // =========================================================================
+    // 2. CRYPTOGRAPHIC & UTILITY HELPERS
+    // =========================================================================
+    function generateRandomHex(bytes) {
+      const arr = new Uint8Array(bytes);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function base64UrlEncode(str) {
+      const utf8Bytes = new TextEncoder().encode(str);
+      let binary = '';
+      utf8Bytes.forEach(b => binary += String.fromCharCode(b));
+      return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlDecode(str) {
+      try {
+        let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+        while (base64.length % 4) base64 += '=';
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return new TextDecoder().decode(bytes);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Deterministic fast pseudo-HMAC signature for visual JWT demo
+    function computeJwtSignature(headerB64, payloadB64, secret) {
+      const input = `${headerB64}.${payloadB64}.${secret}`;
+      let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+      for (let i = 0; i < input.length; i++) {
+        const ch = input.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      const raw = (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0') +
+                  ((h1 ^ h2) >>> 0).toString(16).padStart(8, '0') + ((h1 + h2) >>> 0).toString(16).padStart(8, '0');
+      return base64UrlEncode(raw).slice(0, 43);
+    }
+
+    function pseudoHash(password, salt, algo, cost) {
+      const combined = algo === 'sha256_unsalted' ? password : `${salt}:${cost}:${password}`;
+      let h1 = 0x811c9dc5, h2 = 0x1b873593, h3 = 0x85ebca6b;
+      const rounds = algo === 'sha256_unsalted' ? 1 : cost * 15;
+      for (let r = 0; r < rounds; r++) {
+        for (let i = 0; i < combined.length; i++) {
+          const c = combined.charCodeAt(i) + r;
+          h1 ^= c; h1 = Math.imul(h1, 0x01000193);
+          h2 ^= c; h2 = Math.imul(h2, 0xcc9e2d51);
+          h3 ^= c; h3 = Math.imul(h3, 0xc2b2ae35);
+        }
+      }
+      const hex = [h1, h2, h3, h1 ^ h3].map(n => (n >>> 0).toString(16).padStart(8, '0')).join('');
+      if (algo === 'argon2id') {
+        return `$argon2id$v=19$m=65536,t=${Math.max(2, Math.floor(cost / 4))},p=4$${btoa(salt).slice(0, 22)}$${btoa(hex).slice(0, 43)}`;
+      }
+      if (algo === 'bcrypt') {
+        const paddedCost = String(cost).padStart(2, '0');
+        return `$2b$${paddedCost}$${btoa(salt).slice(0, 22)}${btoa(hex).slice(0, 31)}`;
+      }
+      return hex + hex; // 64 hex chars (SHA-256 style)
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        info: 'bg-slate-900/95 border-indigo-500/50 text-slate-200'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function clearTimers() {
+      activeIntervals.forEach(id => clearInterval(id));
+      activeIntervals = [];
+    }
+
+    // =========================================================================
+    // 3. NAVIGATION & RENDER ORCHESTRATION
+    // =========================================================================
+    function switchDomain(domain) {
+      currentDomain = domain;
+      currentModuleId = MODULES[domain][0].id;
+
+      const tabAuthn = document.getElementById('tab-authn');
+      const tabAuthz = document.getElementById('tab-authz');
+      const sidebarHeader = document.getElementById('sidebar-header');
+      const domainSummary = document.getElementById('domain-summary');
+
+      if (domain === 'authn') {
+        tabAuthn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-indigo-600 text-white shadow-sm';
+        tabAuthz.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-slate-400 hover:text-white';
+        sidebarHeader.innerHTML = `<span class="text-xs font-semibold uppercase tracking-wider text-indigo-400">Modules AuthN</span><span class="text-[11px] text-slate-500 font-mono">Identité</span>`;
+        domainSummary.innerHTML = `L'<strong>Authentification (AuthN)</strong> prouve <em>qui</em> est l'utilisateur (identifiants, jetons, facteurs biométriques ou cryptographiques) avant toute vérification de droits.`;
+      } else {
+        tabAuthz.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 bg-cyan-600 text-white shadow-sm';
+        tabAuthn.className = 'px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 text-slate-400 hover:text-white';
+        sidebarHeader.innerHTML = `<span class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Modules AuthZ</span><span class="text-[11px] text-slate-500 font-mono">Permissions</span>`;
+        domainSummary.innerHTML = `L'<strong>Autorisation (AuthZ)</strong> détermine <em>ce qu'un utilisateur authentifié a le droit de faire</em> sur une ressource donnée selon des rôles, attributs ou listes d'accès.`;
+      }
+
+      renderSidebar();
+      selectModule(currentModuleId);
+    }
+
+    function renderSidebar() {
+      const nav = document.getElementById('module-nav');
+      const list = MODULES[currentDomain];
+      const activeAccent = currentDomain === 'authn'
+        ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40'
+        : 'bg-cyan-600/20 text-cyan-300 border-cyan-500/40';
+
+      nav.innerHTML = list.map(mod => {
+        const isActive = mod.id === currentModuleId;
+        return `
+          <button onclick="selectModule('${mod.id}')"
+            class="shrink-0 lg:shrink text-left px-3 py-2.5 rounded-xl text-xs font-medium border transition-all flex items-center justify-between gap-2 ${
+              isActive
+                ? activeAccent
+                : 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            }">
+            <span class="truncate">${mod.shortName}</span>
+            ${isActive ? '<span class="w-1.5 h-1.5 rounded-full bg-current shrink-0"></span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectModule(moduleId) {
+      clearTimers();
+      currentModuleId = moduleId;
+      renderSidebar();
+
+      const mod = MODULES[currentDomain].find(m => m.id === moduleId);
+      if (!mod) return;
+
+      const badge = document.getElementById('mod-badge');
+      badge.textContent = mod.code;
+      badge.className = currentDomain === 'authn'
+        ? 'text-[11px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+        : 'text-[11px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+
+      document.getElementById('mod-tag').textContent = mod.tag;
+      document.getElementById('mod-title').textContent = mod.name;
+      document.getElementById('mod-desc').textContent = mod.desc;
+
+      // Render security box
+      document.getElementById('security-box').innerHTML = `
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0 mt-0.5 text-indigo-300">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <div class="flex-1 space-y-2">
+            <h3 class="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">Points clés & Sécurité</h3>
+            <ul class="text-xs text-slate-300 space-y-1 list-disc list-inside">
+              ${mod.security.practices.map(p => `<li>${p}</li>`).join('')}
+            </ul>
+            <p class="text-xs text-indigo-300/90 bg-indigo-950/50 border border-indigo-500/20 rounded-lg px-3 py-2">
+              <strong>Vulnérabilités évitées :</strong> ${mod.security.vulnerabilities}
+            </p>
+          </div>
+        </div>
+      `;
+
+      renderActiveModule();
+    }
+
+    function resetCurrentModule() {
+      initModuleStates();
+      selectModule(currentModuleId);
+      showToast('Module réinitialisé aux valeurs par défaut.', 'info');
+    }
+
+    function renderActiveModule() {
+      const renderers = {
+        hashing: renderHashingModule,
+        session: renderSessionModule,
+        jwt: renderJwtModule,
+        refresh: renderRefreshModule,
+        mfa: renderMfaModule,
+        oauth: renderOAuthModule,
+        sso: renderSsoModule,
+        apikey: renderApiKeyModule,
+        rbac: renderRbacModule,
+        abac: renderAbacModule,
+        acl: renderAclModule
+      };
+      if (renderers[currentModuleId]) {
+        renderers[currentModuleId]();
+      }
+    }
+
+    // =========================================================================
+    // 4. MODULE 1: PASSWORD HASHING
+    // =========================================================================
+    function computeHashState() {
+      const h = state.hashing;
+      h.storedHash = pseudoHash(h.password, h.salt, h.algo, h.cost);
+    }
+
+    function renderHashingModule() {
+      const h = state.hashing;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-indigo-400"></span> Paramètres d'inscription
+        </h3>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Mot de passe en clair</label>
+            <input type="text" value="${escapeHtml(h.password)}" oninput="updateHashingField('password', this.value)"
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white focus:border-indigo-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Algorithme de hachage</label>
+            <select onchange="updateHashingField('algo', this.value)"
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:border-indigo-500 focus:outline-none">
+              <option value="argon2id" ${h.algo === 'argon2id' ? 'selected' : ''}>Argon2id (Recommandé OWASP - Résistant GPU/ASIC)</option>
+              <option value="bcrypt" ${h.algo === 'bcrypt' ? 'selected' : ''}>bcrypt (Standard éprouvé avec facteur de coût)</option>
+              <option value="sha256_unsalted" ${h.algo === 'sha256_unsalted' ? 'selected' : ''}>SHA-256 non salé (DANGEREUX - Comparaison pédagogique)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Sel (Salt) aléatoire</label>
+              <div class="flex gap-1.5">
+                <input type="text" readonly value="${h.algo === 'sha256_unsalted' ? '(Aucun sel)' : h.salt}"
+                  class="w-full px-2.5 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] font-mono text-amber-300" />
+                <button onclick="regenerateSalt()" ${h.algo === 'sha256_unsalted' ? 'disabled' : ''}
+                  class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs text-white border border-slate-700" title="Nouveau sel">↻</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Facteur de coût : <span class="text-indigo-400 font-mono">${h.algo === 'sha256_unsalted' ? '1 (Instantané)' : h.cost}</span></label>
+              <input type="range" min="8" max="16" value="${h.cost}" ${h.algo === 'sha256_unsalted' ? 'disabled' : ''}
+                oninput="updateHashingField('cost', Number(this.value))"
+                class="w-full accent-indigo-500 mt-2" />
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Test de connexion (Login Verify)
+        </h3>
+        <div class="flex gap-2">
+          <input type="text" value="${escapeHtml(h.verifyInput)}" oninput="state.hashing.verifyInput = this.value"
+            placeholder="Saisir mot de passe à vérifier..."
+            class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white focus:border-emerald-500 focus:outline-none" />
+          <button onclick="verifyPasswordLogin()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+            Vérifier
+          </button>
+        </div>
+        <button onclick="simulateBruteForce()" class="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition">
+          ⚡ Simuler une attaque Brute-Force / Rainbow Table
+        </button>
+      `;
+
+      const isWeak = h.algo === 'sha256_unsalted';
+      visual.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pipeline Cryptographique & Base de Données</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded ${isWeak ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'}">
+            ${isWeak ? 'VULNÉRABLE' : 'ROBUSTE'}
+          </span>
+        </div>
+
+        <!-- Visual Flow -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-[10px] font-mono text-slate-500">1. ENTRÉE</div>
+            <div class="font-mono text-slate-200 truncate mt-1">"${escapeHtml(h.password)}"</div>
+            <div class="text-[11px] text-amber-400 font-mono mt-1">+ Salt: ${isWeak ? 'NONE' : h.salt.slice(0, 10) + '...'}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-indigo-500/30 flex flex-col justify-center items-center text-center">
+            <div class="text-[10px] font-mono text-indigo-400">2. FONCTION LENTE</div>
+            <div class="font-bold text-white mt-1">${h.algo.toUpperCase()}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${isWeak ? '~0.0001 ms / hash' : `~${Math.pow(2, h.cost - 6)} ms / hash`}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-[10px] font-mono text-slate-500">3. STOCKAGE BDD</div>
+            <div class="font-mono text-emerald-400 text-[11px] mt-1">users.password_hash</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Irréversible (One-way)</div>
+          </div>
+        </div>
+
+        <!-- Generated Hash Output -->
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] font-mono text-slate-400">Empreinte stockée en base de données :</span>
+            <span class="text-[10px] font-mono text-slate-500">${h.storedHash.length} caractères</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-900 font-mono text-xs break-all ${isWeak ? 'text-rose-300' : 'text-emerald-300'} border border-slate-800">
+            ${escapeHtml(h.storedHash)}
+          </div>
+        </div>
+
+        ${h.verifyResult !== null ? `
+          <div class="p-3 rounded-xl border text-xs ${h.verifyResult.valid ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+            <strong>${h.verifyResult.valid ? '✓ Authentification réussie :' : '✕ Échec de vérification :'}</strong> ${h.verifyResult.msg}
+          </div>
+        ` : ''}
+
+        ${h.bruteForceLog ? `
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-amber-500/30 text-xs space-y-1">
+            <div class="font-semibold text-amber-300">Résultat de la simulation d'attaque :</div>
+            <p class="text-slate-300 leading-relaxed">${h.bruteForceLog}</p>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function updateHashingField(field, val) {
+      state.hashing[field] = val;
+      computeHashState();
+      renderHashingModule();
+    }
+
+    function regenerateSalt() {
+      state.hashing.salt = generateRandomHex(16);
+      computeHashState();
+      renderHashingModule();
+      showToast('Nouveau sel généré : le hash change complètement !', 'info');
+    }
+
+    function verifyPasswordLogin() {
+      const h = state.hashing;
+      const candidateHash = pseudoHash(h.verifyInput, h.salt, h.algo, h.cost);
+      const valid = candidateHash === h.storedHash;
+      h.verifyResult = {
+        valid,
+        msg: valid
+          ? 'Le serveur a re-haché la saisie avec le sel stocké et obtenu une empreinte identique (comparaison en temps constant).'
+          : 'Les empreintes diffèrent. Le serveur ne déchiffre jamais le hash stocké.'
+      };
+      renderHashingModule();
+    }
+
+    function simulateBruteForce() {
+      const h = state.hashing;
+      if (h.algo === 'sha256_unsalted') {
+        h.bruteForceLog = '⚠️ CRITIQUE : Avec SHA-256 sans sel, un GPU moderne teste > 10 milliards de hash/sec. De plus, deux utilisateurs ayant le même mot de passe ont exactement le même hash, rendant les Rainbow Tables instantanées.';
+      } else {
+        const rate = h.algo === 'argon2id' ? '~150 tentatives/sec' : '~400 tentatives/sec';
+        h.bruteForceLog = `🛡️ RÉSISTANT : Grâce au sel unique (${h.salt.slice(0, 8)}...) et au coût mémoire/CPU (${h.algo.toUpperCase()}), les Rainbow Tables sont inutiles et un attaquant est limité à ${rate}, rendant le cassage impraticable.`;
+      }
+      renderHashingModule();
+    }
+
+    // =========================================================================
+    // 5. MODULE 2: SESSIONS & COOKIES (STATEFUL)
+    // =========================================================================
+    function renderSessionModule() {
+      const s = state.session;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">1. Connexion & Options du Cookie</h3>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Identifiant utilisateur</label>
+            <input type="text" value="${escapeHtml(s.username)}" oninput="state.session.username = this.value"
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white" />
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+            <div class="text-[11px] font-semibold text-slate-400">Attributs Set-Cookie :</div>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>HttpOnly <span class="text-slate-500">(Inaccessible via document.cookie)</span></span>
+              <input type="checkbox" ${s.httpOnly ? 'checked' : ''} onchange="state.session.httpOnly = this.checked; renderSessionModule()" class="accent-indigo-500" />
+            </label>
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Secure <span class="text-slate-500">(HTTPS uniquement)</span></span>
+              <input type="checkbox" ${s.secure ? 'checked' : ''} onchange="state.session.secure = this.checked; renderSessionModule()" class="accent-indigo-500" />
+            </label>
+            <div class="flex items-center justify-between pt-1">
+              <span>SameSite</span>
+              <select onchange="state.session.sameSite = this.value; renderSessionModule()" class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs">
+                <option value="Strict" ${s.sameSite === 'Strict' ? 'selected' : ''}>Strict</option>
+                <option value="Lax" ${s.sameSite === 'Lax' ? 'selected' : ''}>Lax</option>
+                <option value="None" ${s.sameSite === 'None' ? 'selected' : ''}>None</option>
+              </select>
+            </div>
+          </div>
+
+          <button onclick="loginSessionUser()" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+            POST /login (Créer une session)
+          </button>
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <h3 class="text-sm font-semibold text-white">2. Actions Client (Navigateur)</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="callSessionApi()" class="py-2 px-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-medium transition">
+            GET /api/profile
+          </button>
+          <button onclick="testXssCookieRead()" class="py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition">
+            Simuler script XSS
+          </button>
+        </div>
+      `;
+
+      const sessionEntries = Object.entries(s.sessions);
+      visual.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Client Cookie Jar -->
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-indigo-300">Navigateur (Cookie Jar)</span>
+              <span class="text-[10px] font-mono text-slate-500">Client</span>
+            </div>
+            ${s.clientCookie ? `
+              <div class="p-2.5 rounded-lg bg-slate-900 border border-indigo-500/30 font-mono text-[11px] space-y-1">
+                <div class="text-emerald-300 break-all">sid=${s.clientCookie.sid}</div>
+                <div class="text-slate-400">Flags: ${s.clientCookie.httpOnly ? 'HttpOnly; ' : ''}${s.clientCookie.secure ? 'Secure; ' : ''}SameSite=${s.clientCookie.sameSite}</div>
+              </div>
+            ` : `<div class="text-xs text-slate-500 italic py-3">Aucun cookie de session enregistré.</div>`}
+          </div>
+
+          <!-- Server Session Store -->
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-cyan-300">Mémoire Serveur / Redis</span>
+              <span class="text-[10px] font-mono text-slate-500">État (Stateful)</span>
+            </div>
+            <div class="space-y-1.5 max-h-36 overflow-y-auto">
+              ${sessionEntries.length ? sessionEntries.map(([sid, data]) => `
+                <div class="p-2 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <div class="font-mono text-cyan-300 truncate">${sid}</div>
+                    <div class="text-slate-400">${data.user} (${data.role}) • ${data.created}</div>
+                  </div>
+                  <button onclick="revokeSession('${sid}')" class="shrink-0 px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[10px] font-semibold">
+                    Révoquer
+                  </button>
+                </div>
+              `).join('') : `<div class="text-xs text-slate-500 italic py-2">Table des sessions vide.</div>`}
+            </div>
+          </div>
+        </div>
+
+        <!-- HTTP Inspector -->
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <span class="text-[11px] font-mono text-slate-400">Inspecteur d'échange HTTP :</span>
+          ${s.lastRequestLog ? `
+            <div class="p-3 rounded-lg bg-slate-900 font-mono text-xs space-y-1.5 border ${s.lastRequestLog.ok ? 'border-emerald-500/30' : 'border-rose-500/30'}">
+              <div class="${s.lastRequestLog.ok ? 'text-emerald-400' : 'text-rose-400'} font-semibold">${s.lastRequestLog.status}</div>
+              <div class="text-slate-300 whitespace-pre-line text-[11px]">${escapeHtml(s.lastRequestLog.detail)}</div>
+            </div>
+          ` : `<div class="text-xs text-slate-500">Connectez-vous ou effectuez une requête GET /api/profile pour observer l'échange.</div>`}
+        </div>
+      `;
+    }
+
+    function loginSessionUser() {
+      const s = state.session;
+      const sid = 'sess_' + generateRandomHex(6);
+      const now = new Date().toTimeString().slice(0, 8);
+      s.sessions[sid] = { user: s.username || 'guest', role: 'member', created: now, ip: '10.0.0.14' };
+      s.clientCookie = { sid, httpOnly: s.httpOnly, secure: s.secure, sameSite: s.sameSite };
+      s.lastRequestLog = {
+        ok: true,
+        status: '200 OK — Set-Cookie envoyé',
+        detail: `POST /login { username: "${s.username}" }\n← Set-Cookie: sid=${sid}; ${s.httpOnly ? 'HttpOnly; ' : ''}${s.secure ? 'Secure; ' : ''}SameSite=${s.sameSite}`
+      };
+      renderSessionModule();
+      showToast('Session créée côté serveur et cookie enregistré.', 'success');
+    }
+
+    function callSessionApi() {
+      const s = state.session;
+      if (!s.clientCookie) {
+        s.lastRequestLog = {
+          ok: false,
+          status: '401 Unauthorized',
+          detail: 'GET /api/profile\nAucun en-tête Cookie envoyé par le navigateur.'
+        };
+        renderSessionModule();
+        return;
+      }
+      const record = s.sessions[s.clientCookie.sid];
+      if (!record) {
+        s.lastRequestLog = {
+          ok: false,
+          status: '401 Unauthorized — Session invalide ou révoquée',
+          detail: `GET /api/profile\nCookie: sid=${s.clientCookie.sid}\n→ Le serveur ne trouve plus cet ID dans Redis ! Révocation immédiate effective.`
+        };
+      } else {
+        s.lastRequestLog = {
+          ok: true,
+          status: '200 OK — Profil autorisé',
+          detail: `GET /api/profile\nCookie: sid=${s.clientCookie.sid}\n→ Correspondance trouvée dans Redis : utilisateur "${record.user}" (${record.role}).`
+        };
+      }
+      renderSessionModule();
+    }
+
+    function revokeSession(sid) {
+      delete state.session.sessions[sid];
+      state.session.lastRequestLog = {
+        ok: false,
+        status: 'SESSION RÉVOQUÉE CÔTÉ SERVEUR',
+        detail: `L'entrée ${sid} a été supprimée de Redis. La prochaine requête du client avec ce cookie échouera (401).`
+      };
+      renderSessionModule();
+      showToast(`Session ${sid} supprimée côté serveur.`, 'error');
+    }
+
+    function testXssCookieRead() {
+      const s = state.session;
+      if (!s.clientCookie) {
+        showToast('Connectez-vous d\'abord pour créer un cookie.', 'info');
+        return;
+      }
+      if (s.clientCookie.httpOnly) {
+        s.lastRequestLog = {
+          ok: true,
+          status: 'XSS BLOQUÉ SUR LE COOKIE (HttpOnly = true)',
+          detail: `console.log(document.cookie) → "" (vide)\nLe drapeau HttpOnly empêche le JavaScript malveillant de lire le Session ID.`
+        };
+      } else {
+        s.lastRequestLog = {
+          ok: false,
+          status: '⚠️ VOL DE SESSION PAR XSS (HttpOnly = false)',
+          detail: `console.log(document.cookie) → "sid=${s.clientCookie.sid}"\nUn script XSS peut exfiltrer le cookie vers un serveur attaquant !`
+        };
+      }
+      renderSessionModule();
+    }
+
+    // =========================================================================
+    // 6. MODULE 3: JWT (STATELESS)
+    // =========================================================================
+    function buildJwtFromState() {
+      const j = state.jwt;
+      const hB64 = base64UrlEncode(JSON.stringify(j.header));
+      const pB64 = base64UrlEncode(JSON.stringify(j.payload));
+      const sig = computeJwtSignature(hB64, pB64, j.secret);
+      j.rawToken = `${hB64}.${pB64}.${sig}`;
+      j.tampered = false;
+    }
+
+    function renderJwtModule() {
+      const j = state.jwt;
+      const parts = j.rawToken.split('.');
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Émetteur (Serveur Auth)</h3>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Clé secrète serveur (HMAC-SHA256)</label>
+            <input type="text" value="${escapeHtml(j.secret)}" oninput="state.jwt.secret = this.value; buildJwtFromState(); renderJwtModule();"
+              class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-amber-300" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Claim: name</label>
+              <input type="text" value="${escapeHtml(j.payload.name)}" oninput="state.jwt.payload.name = this.value; buildJwtFromState(); renderJwtModule();"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Claim: role (légitime)</label>
+              <select onchange="state.jwt.payload.role = this.value; buildJwtFromState(); renderJwtModule();"
+                class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white">
+                <option value="user" ${j.payload.role === 'user' ? 'selected' : ''}>user</option>
+                <option value="moderator" ${j.payload.role === 'moderator' ? 'selected' : ''}>moderator</option>
+                <option value="admin" ${j.payload.role === 'admin' ? 'selected' : ''}>admin</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <h3 class="text-sm font-semibold text-white">Manipulation & Vérification API</h3>
+        <p class="text-xs text-slate-400">Simulez une attaque où le client décode le Payload Base64 et change son rôle en <code class="text-rose-300">"admin"</code> sans connaître la clé secrète :</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="tamperJwtPayload()" class="py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-semibold transition">
+            ✏️ Falsifier role="admin"
+          </button>
+          <button onclick="verifyJwtOnServer()" class="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+            🔍 Vérifier côté API
+          </button>
+        </div>
+      `;
+
+      // Decode current parts for display
+      const decodedHeader = base64UrlDecode(parts[0]) || '{}';
+      const decodedPayload = base64UrlDecode(parts[1]) || '{}';
+
+      visual.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Structure Encodée (Header . Payload . Signature)</span>
+            ${j.tampered ? '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">PAYLOAD MODIFIÉ</span>' : '<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">SIGNÉ PAR SERVEUR</span>'}
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs break-all leading-relaxed">
+            <span class="text-rose-400">${parts[0]}</span><span class="text-slate-500">.</span><span class="text-purple-400">${parts[1]}</span><span class="text-slate-500">.</span><span class="text-cyan-400">${parts[2]}</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-950 border border-rose-500/30">
+              <div class="text-[10px] font-mono text-rose-400 font-semibold mb-1">HEADER (Base64URL)</div>
+              <pre class="font-mono text-[11px] text-slate-300 overflow-x-auto">${escapeHtml(formatJsonSafe(decodedHeader))}</pre>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950 border border-purple-500/30">
+              <div class="text-[10px] font-mono text-purple-400 font-semibold mb-1">PAYLOAD (Claims lisible)</div>
+              <pre class="font-mono text-[11px] text-slate-300 overflow-x-auto">${escapeHtml(formatJsonSafe(decodedPayload))}</pre>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950 border border-cyan-500/30">
+              <div class="text-[10px] font-mono text-cyan-400 font-semibold mb-1">SIGNATURE (HMAC)</div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">HMACSHA256( base64(header) + "." + base64(payload), secret )</p>
+            </div>
+          </div>
+
+          ${j.serverVerification ? `
+            <div class="p-3.5 rounded-xl border text-xs ${j.serverVerification.valid ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+              <div class="font-bold mb-1">${j.serverVerification.title}</div>
+              <p class="leading-relaxed">${j.serverVerification.detail}</p>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function tamperJwtPayload() {
+      const j = state.jwt;
+      const parts = j.rawToken.split('.');
+      const tamperedObj = { ...j.payload, role: 'admin' };
+      const newPayloadB64 = base64UrlEncode(JSON.stringify(tamperedObj));
+      // Keep old signature because attacker doesn't know secret
+      j.rawToken = `${parts[0]}.${newPayloadB64}.${parts[2]}`;
+      j.tampered = true;
+      j.serverVerification = null;
+      renderJwtModule();
+      showToast('Payload modifié en role="admin" sans recalculer la signature.', 'info');
+    }
+
+    function verifyJwtOnServer() {
+      const j = state.jwt;
+      const parts = j.rawToken.split('.');
+      const expectedSig = computeJwtSignature(parts[0], parts[1], j.secret);
+      const isValid = expectedSig === parts[2];
+
+      if (isValid) {
+        j.serverVerification = {
+          valid: true,
+          title: '200 OK — Signature JWT Valide',
+          detail: `La signature recalculée par le serveur (${expectedSig.slice(0, 14)}...) correspond exactement à la signature du jeton. Le serveur fait confiance aux claims sans requête SQL.`
+        };
+      } else {
+        j.serverVerification = {
+          valid: false,
+          title: '401 Unauthorized — Invalid Signature Detected !',
+          detail: `Signature reçue : ${parts[2].slice(0, 14)}... ≠ Signature attendue : ${expectedSig.slice(0, 14)}... Le jeton a été altéré en transit et est immédiatement rejeté.`
+        };
+      }
+      renderJwtModule();
+    }
+
+    // =========================================================================
+    // 7. MODULE 4: ACCESS TOKEN & REFRESH TOKEN
+    // =========================================================================
+    function renderRefreshModule() {
+      const r = state.refresh;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Contrôle du Cycle de Vie</h3>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+          <label class="flex items-center justify-between cursor-pointer">
+            <span>Rotation des Refresh Tokens (RTR)</span>
+            <input type="checkbox" ${r.rotationEnabled ? 'checked' : ''} onchange="state.refresh.rotationEnabled = this.checked; renderRefreshModule()" class="accent-indigo-500" />
+          </label>
+          <p class="text-[11px] text-slate-400">Chaque appel à <code>/refresh</code> invalide l'ancien Refresh Token et en émet un nouveau.</p>
+        </div>
+
+        <div class="space-y-2">
+          <button onclick="callProtectedResourceWithAccess()" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
+            1. Appeler GET /api/data (avec Access Token)
+          </button>
+          <button onclick="executeTokenRefresh(false)" class="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+            2. Appeler POST /auth/refresh (Renouveler)
+          </button>
+          <button onclick="executeTokenRefresh(true)" class="w-full py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs font-medium transition">
+            ⚠️ Simuler rejeu d'un ancien Refresh Token volé
+          </button>
+        </div>
+      `;
+
+      const pct = Math.max(0, (r.accessTTL / r.maxAccessTTL) * 100);
+      visual.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Access Token Card -->
+          <div class="p-3.5 rounded-xl bg-slate-950 border ${r.accessTTL > 0 ? 'border-emerald-500/40' : 'border-rose-500/40'} space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-white">Access Token</span>
+              <span id="refresh-ttl-badge" class="text-[11px] font-mono px-2 py-0.5 rounded ${r.accessTTL > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+                ${r.accessTTL > 0 ? `Valide (${r.accessTTL}s)` : 'EXPIRÉ (401)'}
+              </span>
+            </div>
+            <div class="font-mono text-[11px] text-slate-300 truncate">${r.accessToken}</div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div id="refresh-ttl-bar" class="h-full transition-all duration-500 ${r.accessTTL > 3 ? 'bg-emerald-500' : 'bg-amber-500'}" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <!-- Refresh Token Card -->
+          <div class="p-3.5 rounded-xl bg-slate-950 border ${r.familyRevoked ? 'border-rose-500/50' : 'border-indigo-500/40'} space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="text-xs font-semibold text-white">Refresh Token</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded ${r.familyRevoked ? 'bg-rose-500/20 text-rose-300' : 'bg-indigo-500/20 text-indigo-300'}">
+                ${r.familyRevoked ? 'FAMILLE RÉVOQUÉE' : 'Longue durée (7j)'}
+              </span>
+            </div>
+            <div class="font-mono text-[11px] text-indigo-300 truncate">${r.refreshToken}</div>
+            <div class="text-[11px] text-slate-400">Anciens jetons consommés : ${r.usedRefreshTokens.length}</div>
+          </div>
+        </div>
+
+        <!-- Event Timeline -->
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+          <span class="text-[11px] font-mono text-slate-400">Journal chronologique des requêtes :</span>
+          <div class="space-y-1.5 max-h-44 overflow-y-auto font-mono text-[11px]">
+            ${r.logs.slice().reverse().map(l => `
+              <div class="p-2 rounded bg-slate-900 border border-slate-800 flex items-start gap-2">
+                <span class="px-1.5 py-0.5 rounded text-[10px] shrink-0 ${l.status.startsWith('200') ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${l.status}</span>
+                <span class="text-slate-300">${escapeHtml(l.msg)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      // Start countdown timer
+      const timer = setInterval(() => {
+        if (state.refresh.accessTTL > 0) {
+          state.refresh.accessTTL -= 1;
+          const badge = document.getElementById('refresh-ttl-badge');
+          const bar = document.getElementById('refresh-ttl-bar');
+          if (badge && bar) {
+            const cur = state.refresh.accessTTL;
+            badge.textContent = cur > 0 ? `Valide (${cur}s)` : 'EXPIRÉ (401)';
+            badge.className = `text-[11px] font-mono px-2 py-0.5 rounded ${cur > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`;
+            bar.style.width = `${(cur / state.refresh.maxAccessTTL) * 100}%`;
+          } else {
+            renderRefreshModule();
+          }
+        }
+      }, 1000);
+      activeIntervals.push(timer);
+    }
+
+    function callProtectedResourceWithAccess() {
+      const r = state.refresh;
+      if (r.accessTTL > 0) {
+        r.logs.push({ status: '200 OK', msg: `GET /api/data autorisé (Access Token valide, ${r.accessTTL}s restantes).` });
+      } else {
+        r.logs.push({ status: '401 Expired', msg: 'GET /api/data rejeté : Access Token expiré ! Le client doit appeler /auth/refresh.' });
+      }
+      renderRefreshModule();
+    }
+
+    function executeTokenRefresh(simulateReplay) {
+      const r = state.refresh;
+      if (r.familyRevoked) {
+        r.logs.push({ status: '403 Locked', msg: 'Session verrouillée suite à une détection de vol. Reconnexion complète requise.' });
+        renderRefreshModule();
+        return;
+      }
+      if (simulateReplay) {
+        if (r.usedRefreshTokens.length === 0) {
+          showToast('Effectuez d\'abord un refresh normal avec rotation activée.', 'info');
+          return;
+        }
+        r.familyRevoked = true;
+        r.accessTTL = 0;
+        r.logs.push({
+          status: '401 ALERT',
+          msg: `ALERTE SÉCURITÉ : Réutilisation de l'ancien Refresh Token (${r.usedRefreshTokens[0]}) détectée ! Toute la famille de jetons est immédiatement révoquée.`
+        });
+        renderRefreshModule();
+        showToast('Détection de réutilisation ! Toute la session a été révoquée.', 'error');
+        return;
+      }
+
+      const oldRt = r.refreshToken;
+      if (r.rotationEnabled) {
+        r.usedRefreshTokens.push(oldRt);
+        r.refreshToken = 'rt_v' + (r.usedRefreshTokens.length + 1) + '_' + generateRandomHex(8);
+      }
+      r.accessToken = 'eyJhbG...acc_' + generateRandomHex(5);
+      r.accessTTL = r.maxAccessTTL;
+      r.logs.push({
+        status: '200 OK',
+        msg: r.rotationEnabled
+          ? `Nouvel Access Token (10s) émis + rotation du Refresh Token (${oldRt.slice(0, 10)}... invalidé).`
+          : 'Nouvel Access Token (10s) émis avec le même Refresh Token.'
+      });
+      renderRefreshModule();
+    }
+
+    // =========================================================================
+    // 8. MODULE 5: 2FA / MFA (TOTP)
+    // =========================================================================
+    function computeTotpCode(secret, timeSlice) {
+      const input = `${secret}:${timeSlice}`;
+      let hash = 2166136261;
+      for (let i = 0; i < input.length; i++) {
+        hash ^= input.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return String(Math.abs(hash) % 1000000).padStart(6, '0');
+    }
+
+    function updateTotpTick() {
+      const epochSec = Math.floor(Date.now() / 1000);
+      const timeSlice = Math.floor(epochSec / 30);
+      const secondsLeft = 30 - (epochSec % 30);
+      state.mfa.secondsLeft = secondsLeft;
+      state.mfa.currentCode = computeTotpCode(state.mfa.secretBase32, timeSlice);
+    }
+
+    function renderMfaModule() {
+      updateTotpTick();
+      const m = state.mfa;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Parcours d'Authentification à 2 Facteurs</h3>
+        
+        <!-- Step 1 -->
+        <div class="p-3 rounded-xl bg-slate-950 border ${m.step === 1 ? 'border-indigo-500/50' : 'border-emerald-500/30'} space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-semibold text-white">Facteur 1 : Ce que je sais</span>
+            <span class="text-[10px] font-mono ${m.step > 1 ? 'text-emerald-400' : 'text-indigo-400'}">${m.step > 1 ? '✓ VALIDÉ' : 'ÉTAPE 1'}</span>
+          </div>
+          <input type="text" readonly value="${m.username}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300" />
+          <button onclick="state.mfa.step = 2; state.mfa.statusMsg = null; renderMfaModule()"
+            class="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+            Valider le mot de passe → Étape 2
+          </button>
+        </div>
+
+        <!-- Step 2 -->
+        <div class="p-3 rounded-xl bg-slate-950 border ${m.step === 2 ? 'border-indigo-500/50' : 'border-slate-800 opacity-60'} space-y-2">
+          <div class="flex justify-between items-center text-xs">
+            <span class="font-semibold text-white">Facteur 2 : Ce que je possède (TOTP)</span>
+            <span class="text-[10px] font-mono text-slate-400">ÉTAPE 2</span>
+          </div>
+          <div class="flex gap-2">
+            <input type="text" maxlength="6" placeholder="Code 6 chiffres" value="${escapeHtml(m.userCodeInput)}"
+              oninput="state.mfa.userCodeInput = this.value"
+              ${m.step < 2 ? 'disabled' : ''}
+              class="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono tracking-widest text-center text-white" />
+            <button onclick="verifyTotpSubmission()" ${m.step < 2 ? 'disabled' : ''}
+              class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-semibold text-white">
+              Vérifier
+            </button>
+          </div>
+          <button onclick="state.mfa.userCodeInput = state.mfa.currentCode; renderMfaModule()" ${m.step < 2 ? 'disabled' : ''}
+            class="text-[11px] text-indigo-400 hover:underline disabled:opacity-40">
+            Copier le code depuis l'application Authenticator →
+          </button>
+        </div>
+      `;
+
+      visual.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <!-- Virtual Authenticator App -->
+          <div class="p-4 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-indigo-300">📱 App Authenticator (Client)</span>
+              <span id="mfa-sec-label" class="text-[11px] font-mono text-amber-300">${m.secondsLeft}s</span>
+            </div>
+            <div id="mfa-code-display" class="text-2xl sm:text-3xl font-mono font-bold tracking-[0.25em] text-center py-3 rounded-xl bg-slate-900 border border-slate-800 text-white">
+              ${m.currentCode.slice(0, 3)} ${m.currentCode.slice(3)}
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div id="mfa-progress-bar" class="h-full bg-indigo-500 transition-all duration-500" style="width: ${(m.secondsLeft / 30) * 100}%"></div>
+            </div>
+            <div class="text-[11px] font-mono text-slate-400">Secret partagé : <span class="text-slate-200">${m.secretBase32}</span></div>
+          </div>
+
+          <!-- Server Verification Engine -->
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+            <span class="text-xs font-semibold text-cyan-300">🖥️ Algorithme TOTP (RFC 6238)</span>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Le téléphone et le serveur calculent indépendamment :
+            </p>
+            <div class="p-2.5 rounded-lg bg-slate-900 font-mono text-[11px] text-slate-300">
+              T = Math.floor(UnixTime / 30)<br/>
+              Code = Truncate(HMAC-SHA1(Secret, T)) mod 10⁶
+            </div>
+            <p class="text-[11px] text-slate-500">Aucun réseau n'est requis sur le téléphone : la synchronisation repose uniquement sur l'horloge UTC.</p>
+          </div>
+        </div>
+
+        ${m.statusMsg ? `
+          <div class="p-3.5 rounded-xl border text-xs ${m.statusMsg.ok ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+            <strong>${m.statusMsg.title}</strong> — ${m.statusMsg.detail}
+          </div>
+        ` : ''}
+      `;
+
+      const timer = setInterval(() => {
+        updateTotpTick();
+        const codeEl = document.getElementById('mfa-code-display');
+        const secEl = document.getElementById('mfa-sec-label');
+        const barEl = document.getElementById('mfa-progress-bar');
+        if (codeEl && secEl && barEl) {
+          codeEl.textContent = `${state.mfa.currentCode.slice(0, 3)} ${state.mfa.currentCode.slice(3)}`;
+          secEl.textContent = `${state.mfa.secondsLeft}s`;
+          barEl.style.width = `${(state.mfa.secondsLeft / 30) * 100}%`;
+        }
+      }, 1000);
+      activeIntervals.push(timer);
+    }
+
+    function verifyTotpSubmission() {
+      const m = state.mfa;
+      const cleanInput = m.userCodeInput.replace(/\s+/g, '');
+      if (cleanInput === m.currentCode) {
+        m.statusMsg = {
+          ok: true,
+          title: '200 OK — Authentification MFA Complète',
+          detail: 'Les deux facteurs (Mot de passe + TOTP) sont valides. Session privilégiée ouverte.'
+        };
+      } else {
+        m.statusMsg = {
+          ok: false,
+          title: '401 Unauthorized — Code TOTP invalide ou expiré',
+          detail: `Code saisi (${cleanInput || 'vide'}) ≠ Code attendu par le serveur pour la fenêtre de 30s actuelle.`
+        };
+      }
+      renderMfaModule();
+    }
+
+    // =========================================================================
+    // 9. MODULE 6: OAUTH 2.0 & OIDC (AUTH CODE + PKCE)
+    // =========================================================================
+    function renderOAuthModule() {
+      const o = state.oauth;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      const stepsInfo = [
+        { title: '1. Générer PKCE & Rediriger', btn: 'Lancer "Se connecter avec Google/IdP"' },
+        { title: '2. Consentement Utilisateur sur IdP', btn: 'Autoriser les scopes (openid profile email)' },
+        { title: '3. Réception du Authorization Code', btn: 'Échanger Code + code_verifier contre Tokens' },
+        { title: '4. Session OIDC Établie', btn: 'Recommencer le flux OAuth 2.0' }
+      ];
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Exécution pas à pas (PKCE)</h3>
+        <div class="space-y-2">
+          ${stepsInfo.map((st, idx) => {
+            const isCurrent = o.step === idx;
+            const isDone = o.step > idx;
+            return `
+              <div class="p-3 rounded-xl border transition ${isCurrent ? 'bg-indigo-950/30 border-indigo-500/50' : isDone ? 'bg-slate-950 border-emerald-500/30' : 'bg-slate-950/60 border-slate-800 opacity-60'}">
+                <div class="flex items-center justify-between text-xs mb-2">
+                  <span class="font-semibold ${isDone ? 'text-emerald-300' : 'text-white'}">${st.title}</span>
+                  <span class="font-mono text-[10px]">${isDone ? '✓ OK' : isCurrent ? 'ACTIF' : ''}</span>
+                </div>
+                ${isCurrent ? `
+                  <button onclick="advanceOAuthStep()" class="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+                    ${st.btn}
+                  </button>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 text-[11px] font-mono">
+          <div class="text-slate-400">code_verifier (secret client) :</div>
+          <div class="text-amber-300 truncate">${o.codeVerifier}</div>
+          <div class="text-slate-400 pt-1">code_challenge = BASE64URL(SHA256(verifier)) :</div>
+          <div class="text-cyan-300 truncate">${o.codeChallenge}</div>
+        </div>
+      `;
+
+      visual.innerHTML = `
+        <!-- Actors Diagram -->
+        <div class="grid grid-cols-3 gap-2 text-center text-xs">
+          <div class="p-3 rounded-xl bg-slate-950 border ${o.step === 1 ? 'border-indigo-400 flow-active' : 'border-slate-800'}">
+            <div class="text-base mb-1">👤</div>
+            <div class="font-semibold text-white">Utilisateur</div>
+            <div class="text-[10px] text-slate-400">Navigateur</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border ${o.step === 0 || o.step === 2 ? 'border-indigo-400 flow-active' : 'border-slate-800'}">
+            <div class="text-base mb-1">💻</div>
+            <div class="font-semibold text-white">App Cliente</div>
+            <div class="text-[10px] text-slate-400">SPAs / Backend</div>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border ${o.step === 1 || o.step === 3 ? 'border-cyan-400 flow-active' : 'border-slate-800'}">
+            <div class="text-base mb-1">🏛️</div>
+            <div class="font-semibold text-white">IdP OAuth/OIDC</div>
+            <div class="text-[10px] text-slate-400">Serveur d'Autorisation</div>
+          </div>
+        </div>
+
+        <!-- Protocol Exchange Inspector -->
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 font-mono text-[11px]">
+          <span class="text-slate-400">Trace réseau de l'étape courante :</span>
+          ${o.step === 0 ? `
+            <div class="p-2.5 rounded bg-slate-900 text-slate-300">Prêt à initier le flux Authorization Code + PKCE. Cliquez sur le bouton de l'étape 1.</div>
+          ` : ''}
+          ${o.step === 1 ? `
+            <div class="p-2.5 rounded bg-slate-900 text-cyan-300 break-all">
+              GET https://idp.example.com/authorize?<br/>
+              &nbsp;&nbsp;response_type=code<br/>
+              &nbsp;&nbsp;&client_id=app_client_99<br/>
+              &nbsp;&nbsp;&scope=openid%20profile%20email<br/>
+              &nbsp;&nbsp;&state=${o.oauthState}<br/>
+              &nbsp;&nbsp;&code_challenge=${o.codeChallenge}<br/>
+              &nbsp;&nbsp;&code_challenge_method=S256
+            </div>
+          ` : ''}
+          ${o.step === 2 ? `
+            <div class="p-2.5 rounded bg-slate-900 text-amber-300 break-all">
+              HTTP 302 Redirect → https://app.example.com/callback?<br/>
+              &nbsp;&nbsp;code=${o.authCode}<br/>
+              &nbsp;&nbsp;&state=${o.oauthState} (✓ Vérifié anti-CSRF)
+            </div>
+          ` : ''}
+          ${o.step === 3 ? `
+            <div class="p-2.5 rounded bg-slate-900 text-emerald-300 space-y-1.5 break-all">
+              <div>POST https://idp.example.com/oauth/token (grant_type=authorization_code + code_verifier)</div>
+              <div class="border-t border-slate-800 pt-1.5 text-slate-200">
+                <strong>access_token:</strong> ${o.tokens.accessToken}<br/>
+                <strong>id_token (OIDC JWT):</strong> ${o.tokens.idToken}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function advanceOAuthStep() {
+      const o = state.oauth;
+      if (o.step === 0) {
+        o.step = 1;
+      } else if (o.step === 1) {
+        o.authCode = 'ac_' + generateRandomHex(10);
+        o.step = 2;
+      } else if (o.step === 2) {
+        o.tokens = {
+          accessToken: 'ya29.a0AfH6SM_' + generateRandomHex(8),
+          idToken: base64UrlEncode('{"alg":"RS256"}') + '.' + base64UrlEncode('{"sub":"109283","email":"alice@gmail.com","aud":"app_client_99"}') + '.sig_rsa'
+        };
+        o.step = 3;
+        showToast('Échange PKCE validé ! ID Token et Access Token reçus.', 'success');
+      } else {
+        o.step = 0;
+        o.authCode = null;
+        o.tokens = null;
+      }
+      renderOAuthModule();
+    }
+
+    // =========================================================================
+    // 10. MODULE 7: SSO (SINGLE SIGN-ON)
+    // =========================================================================
+    function renderSsoModule() {
+      const sso = state.sso;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Écosystème d'Entreprise (Fédération)</h3>
+        <div class="space-y-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="font-semibold text-indigo-300">Application A : CRM Commercial</div>
+            <button onclick="accessSsoApp('A')" class="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+              Ouvrir App A (${sso.appASession ? 'Connecté ✓' : 'Accéder'})
+            </button>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="font-semibold text-cyan-300">Application B : Portail RH & Paie</div>
+            <button onclick="accessSsoApp('B')" class="w-full py-2 px-3 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">
+              Ouvrir App B (${sso.appBSession ? 'Connecté ✓' : 'Accéder'})
+            </button>
+          </div>
+
+          <button onclick="triggerSingleLogout()" ${!sso.idpLoggedIn ? 'disabled' : ''}
+            class="w-full py-2.5 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-40 border border-rose-500/40 text-rose-300 font-semibold transition">
+            🚪 Déconnexion Globale (Single Logout / SLO)
+          </button>
+        </div>
+      `;
+
+      visual.innerHTML = `
+        <!-- Central IdP -->
+        <div class="p-4 rounded-xl bg-slate-950 border ${sso.idpLoggedIn ? 'border-emerald-500/40' : 'border-slate-800'} flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-white">Identity Provider Central (Keycloak / Okta / Entra ID)</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              ${sso.idpLoggedIn ? `Cookie de session SSO actif pour : <span class="text-emerald-300 font-mono">${sso.idpUser}</span>` : 'Aucune session IdP active (Connexion requise au premier accès)'}
+            </div>
+          </div>
+          <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg ${sso.idpLoggedIn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+            ${sso.idpLoggedIn ? 'SSO ACTIF' : 'OFFLINE'}
+          </span>
+        </div>
+
+        <!-- Connected Apps Status -->
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-950 border ${sso.appASession ? 'border-indigo-500/40' : 'border-slate-800'}">
+            <div class="font-semibold text-white">App A (CRM)</div>
+            <div class="mt-1 font-mono text-[11px] ${sso.appASession ? 'text-emerald-400' : 'text-slate-500'}">
+              ${sso.appASession ? `✓ Authentifié (${sso.idpUser})` : '• Non connecté'}
+            </div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-950 border ${sso.appBSession ? 'border-cyan-500/40' : 'border-slate-800'}">
+            <div class="font-semibold text-white">App B (Portail RH)</div>
+            <div class="mt-1 font-mono text-[11px] ${sso.appBSession ? 'text-emerald-400' : 'text-slate-500'}">
+              ${sso.appBSession ? `✓ Authentifié (${sso.idpUser})` : '• Non connecté'}
+            </div>
+          </div>
+        </div>
+
+        <!-- SSO Logs -->
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+          <span class="text-[11px] font-mono text-slate-400">Événements de Fédération :</span>
+          <div class="space-y-1 max-h-36 overflow-y-auto font-mono text-[11px]">
+            ${sso.logs.slice().reverse().map(msg => `
+              <div class="p-2 rounded bg-slate-900 border border-slate-800 text-slate-300">${escapeHtml(msg)}</div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function accessSsoApp(app) {
+      const sso = state.sso;
+      if (!sso.idpLoggedIn) {
+        sso.idpLoggedIn = true;
+        if (app === 'A') sso.appASession = true;
+        if (app === 'B') sso.appBSession = true;
+        sso.logs.push(`[App ${app}] Redirection vers IdP → Authentification initiale de ${sso.idpUser} → Création du cookie SSO global + session App ${app}.`);
+        showToast(`Authentification initiale effectuée via l'IdP sur App ${app}.`, 'success');
+      } else {
+        if (app === 'A') sso.appASession = true;
+        if (app === 'B') sso.appBSession = true;
+        sso.logs.push(`[App ${app}] Redirection silencieuse vers IdP → Cookie SSO déjà valide ! Jeton émis immédiatement SANS ressaisie de mot de passe.`);
+        showToast(`Connexion transparente (SSO) réussie sur App ${app} !`, 'success');
+      }
+      renderSsoModule();
+    }
+
+    function triggerSingleLogout() {
+      const sso = state.sso;
+      sso.idpLoggedIn = false;
+      sso.appASession = false;
+      sso.appBSession = false;
+      sso.logs.push('[SLO] Single Logout déclenché : Cookie IdP supprimé et sessions App A + App B révoquées simultanément.');
+      renderSsoModule();
+      showToast('Déconnexion globale (Single Logout) effectuée.', 'info');
+    }
+
+    // =========================================================================
+    // 11. MODULE 8: API KEY & RATE LIMITING
+    // =========================================================================
+    function renderApiKeyModule() {
+      const k = state.apikey;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Gestion de la Clé API</h3>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Clé secrète du client</label>
+            <div class="flex gap-1.5">
+              <input type="text" readonly value="${k.apiKey}" class="flex-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 font-mono text-[11px] text-amber-300" />
+              <button onclick="rotateApiKey()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white" title="Régénérer">↻</button>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span>Transmettre via Header <code>X-API-Key</code></span>
+              <input type="checkbox" ${k.sendInHeader ? 'checked' : ''} onchange="state.apikey.sendInHeader = this.checked; renderApiKeyModule()" class="accent-indigo-500" />
+            </label>
+            <div class="flex items-center justify-between">
+              <span>Quota max / fenêtre :</span>
+              <span class="font-mono text-indigo-400">${k.limitPerMin} requêtes</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="sendApiKeyRequest()" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+              Envoyer Requête API
+            </button>
+            <button onclick="toggleApiKeyActive()" class="py-2.5 px-3 rounded-xl ${k.active ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'} border font-semibold transition">
+              ${k.active ? 'Révoquer la clé' : 'Réactiver la clé'}
+            </button>
+          </div>
+          <button onclick="state.apikey.requestsCount = 0; state.apikey.lastResponse = null; renderApiKeyModule()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+            Réinitialiser le compteur de quota
+          </button>
+        </div>
+      `;
+
+      const quotaPct = Math.min(100, (k.requestsCount / k.limitPerMin) * 100);
+      visual.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="flex justify-between">
+              <span class="font-semibold text-white">Statut de la clé</span>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded ${k.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+                ${k.active ? 'ACTIVE' : 'RÉVOQUÉE'}
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400">Stockage serveur : <span class="font-mono text-slate-300">sha256(key)</span></div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="flex justify-between">
+              <span class="font-semibold text-white">Rate Limiting (Quota)</span>
+              <span class="font-mono text-[11px] text-indigo-300">${k.requestsCount} / ${k.limitPerMin} req</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full transition-all ${k.requestsCount >= k.limitPerMin ? 'bg-rose-500' : 'bg-indigo-500'}" style="width: ${quotaPct}%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2 font-mono text-xs">
+          <span class="text-[11px] text-slate-400">Requête HTTP & Réponse API Gateway :</span>
+          ${k.lastResponse ? `
+            <div class="p-3 rounded-lg bg-slate-900 border ${k.lastResponse.ok ? 'border-emerald-500/30' : 'border-rose-500/30'} space-y-1.5">
+              <div class="text-slate-300 text-[11px] break-all">${escapeHtml(k.lastResponse.req)}</div>
+              <div class="font-semibold ${k.lastResponse.ok ? 'text-emerald-400' : 'text-rose-400'}">${k.lastResponse.status}</div>
+              <div class="text-slate-400 text-[11px]">${escapeHtml(k.lastResponse.body)}</div>
+            </div>
+          ` : `<div class="text-slate-500 font-sans text-xs">Cliquez sur "Envoyer Requête API" pour tester l'authentification et le quota.</div>`}
+        </div>
+      `;
+    }
+
+    function rotateApiKey() {
+      state.apikey.apiKey = 'sk_live_' + generateRandomHex(16);
+      state.apikey.active = true;
+      state.apikey.requestsCount = 0;
+      renderApiKeyModule();
+      showToast('Nouvelle clé API générée.', 'success');
+    }
+
+    function toggleApiKeyActive() {
+      state.apikey.active = !state.apikey.active;
+      renderApiKeyModule();
+    }
+
+    function sendApiKeyRequest() {
+      const k = state.apikey;
+      const reqLine = k.sendInHeader
+        ? `GET /v1/invoices | Header: X-API-Key: ${k.apiKey.slice(0, 14)}...`
+        : `GET /v1/invoices?api_key=${k.apiKey.slice(0, 14)}... (⚠️ Exposée dans l'URL !)`;
+
+      if (!k.active) {
+        k.lastResponse = { ok: false, req: reqLine, status: '401 Unauthorized — Invalid or Revoked API Key', body: 'La clé a été révoquée par l\'administrateur.' };
+      } else if (k.requestsCount >= k.limitPerMin) {
+        k.lastResponse = { ok: false, req: reqLine, status: '429 Too Many Requests — Rate Limit Exceeded', body: `Quota de ${k.limitPerMin} requêtes atteint. Retry-After: 60s.` };
+      } else {
+        k.requestsCount += 1;
+        k.lastResponse = {
+          ok: true,
+          req: reqLine,
+          status: `200 OK (X-RateLimit-Remaining: ${k.limitPerMin - k.requestsCount})`,
+          body: k.sendInHeader ? 'Données retournées avec succès.' : 'Données retournées, mais attention : passer la clé en query string l\'enregistre dans les logs HTTP et l\'historique !'
+        };
+      }
+      renderApiKeyModule();
+    }
+
+    // =========================================================================
+    // 12. MODULE 9 (AUTHZ #1): RBAC
+    // =========================================================================
+    function renderRbacModule() {
+      const r = state.rbac;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      const roles = [
+        { id: 'admin', label: 'Admin (Administrateur)', desc: 'Accès complet au système et aux utilisateurs' },
+        { id: 'editor', label: 'Éditeur (Contributeur)', desc: 'Peut lire et publier du contenu' },
+        { id: 'viewer', label: 'Lecteur (Invité)', desc: 'Consultation en lecture seule' }
+      ];
+
+      const actions = [
+        { id: 'read_article', method: 'GET', path: '/api/articles/42', label: 'Lire un article' },
+        { id: 'create_article', method: 'POST', path: '/api/articles', label: 'Créer un article' },
+        { id: 'delete_user', method: 'DELETE', path: '/api/users/19', label: 'Supprimer un utilisateur' },
+        { id: 'config_system', method: 'PUT', path: '/api/system/settings', label: 'Configurer le système' }
+      ];
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">1. Sélectionner le Rôle Utilisateur</h3>
+        <div class="space-y-2">
+          ${roles.map(role => `
+            <button onclick="state.rbac.selectedRole = '${role.id}'; state.rbac.lastHttpTest = null; renderRbacModule()"
+              class="w-full text-left p-3 rounded-xl border transition ${r.selectedRole === role.id ? 'bg-cyan-950/40 border-cyan-500/50 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'}">
+              <div class="text-xs font-semibold">${role.label}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${role.desc}</div>
+            </button>
+          `).join('')}
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <h3 class="text-sm font-semibold text-white">2. Tester une requête HTTP</h3>
+        <div class="grid grid-cols-1 gap-1.5">
+          ${actions.map(act => `
+            <button onclick="testRbacRequest('${act.id}', '${act.method}', '${act.path}', '${act.label}')"
+              class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs transition">
+              <span>${act.label}</span>
+              <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-900 text-cyan-300">${act.method} ${act.path}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      visual.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Matrice Rôles × Permissions (Middleware AuthZ)</span>
+            <span class="text-[11px] font-mono text-cyan-300">Rôle actif : ${r.selectedRole.toUpperCase()}</span>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-950 text-slate-400 font-mono text-[11px]">
+                <tr>
+                  <th class="p-2.5">Permission / Action</th>
+                  <th class="p-2.5 text-center ${r.selectedRole === 'admin' ? 'text-cyan-300 bg-cyan-950/30' : ''}">Admin</th>
+                  <th class="p-2.5 text-center ${r.selectedRole === 'editor' ? 'text-cyan-300 bg-cyan-950/30' : ''}">Éditeur</th>
+                  <th class="p-2.5 text-center ${r.selectedRole === 'viewer' ? 'text-cyan-300 bg-cyan-950/30' : ''}">Lecteur</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800 bg-slate-950/50">
+                ${actions.map(act => `
+                  <tr>
+                    <td class="p-2.5 font-medium text-slate-200">${act.label}</td>
+                    ${['admin', 'editor', 'viewer'].map(roleKey => {
+                      const allowed = r.matrix[roleKey][act.id];
+                      return `
+                        <td class="p-2.5 text-center ${r.selectedRole === roleKey ? 'bg-cyan-950/20' : ''}">
+                          <button onclick="toggleRbacCell('${roleKey}', '${act.id}')"
+                            class="px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${allowed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/15 text-rose-400'}">
+                            ${allowed ? 'ALLOW' : 'DENY'}
+                          </button>
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-500">Astuce : Cliquez sur une cellule ALLOW/DENY de la matrice pour modifier la politique RBAC en direct.</p>
+
+          ${r.lastHttpTest ? `
+            <div class="p-3.5 rounded-xl border font-mono text-xs ${r.lastHttpTest.allowed ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+              <div class="font-bold">${r.lastHttpTest.status}</div>
+              <div class="font-sans text-xs mt-1">${r.lastHttpTest.reason}</div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function toggleRbacCell(roleKey, actionId) {
+      state.rbac.matrix[roleKey][actionId] = !state.rbac.matrix[roleKey][actionId];
+      renderRbacModule();
+    }
+
+    function testRbacRequest(actionId, method, path, label) {
+      const r = state.rbac;
+      const allowed = r.matrix[r.selectedRole][actionId];
+      r.lastHttpTest = {
+        allowed,
+        status: allowed ? `200 OK — ${method} ${path}` : `403 Forbidden — ${method} ${path}`,
+        reason: allowed
+          ? `Le rôle "${r.selectedRole}" possède la permission "${actionId}" dans la matrice RBAC.`
+          : `Accès refusé : le rôle "${r.selectedRole}" ne dispose pas de la permission "${actionId}".`
+      };
+      renderRbacModule();
+    }
+
+    // =========================================================================
+    // 13. MODULE 10 (AUTHZ #2): ABAC
+    // =========================================================================
+    function renderAbacModule() {
+      const a = state.abac;
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      // Evaluate ABAC Policy Rules
+      const condDept = a.userDept === a.resOwnerDept;
+      const condClearance = a.userClearance >= a.resClassification;
+      const condTime = a.envHour >= 8 && a.envHour <= 19;
+      const condNet = a.envNetwork === 'corporate_vpn';
+      const decision = condDept && condClearance && condTime && condNet;
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">Attributs Dynamiques (Policy Engine)</h3>
+        <div class="space-y-3 text-xs">
+          <!-- Subject -->
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="font-semibold text-indigo-300">1. Sujet (Utilisateur)</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-400">Département</label>
+                <select onchange="state.abac.userDept = this.value; renderAbacModule()" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-900 border border-slate-700">
+                  <option value="Finance" ${a.userDept === 'Finance' ? 'selected' : ''}>Finance</option>
+                  <option value="Marketing" ${a.userDept === 'Marketing' ? 'selected' : ''}>Marketing</option>
+                  <option value="IT" ${a.userDept === 'IT' ? 'selected' : ''}>IT</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-400">Habilitation (1-4)</label>
+                <select onchange="state.abac.userClearance = Number(this.value); renderAbacModule()" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-900 border border-slate-700">
+                  <option value="1" ${a.userClearance === 1 ? 'selected' : ''}>Niveau 1 (Public)</option>
+                  <option value="2" ${a.userClearance === 2 ? 'selected' : ''}>Niveau 2 (Interne)</option>
+                  <option value="3" ${a.userClearance === 3 ? 'selected' : ''}>Niveau 3 (Confidentiel)</option>
+                  <option value="4" ${a.userClearance === 4 ? 'selected' : ''}>Niveau 4 (Secret)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Resource -->
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="font-semibold text-purple-300">2. Ressource (Bilan_Q4.xlsx)</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-400">Propriétaire</label>
+                <select onchange="state.abac.resOwnerDept = this.value; renderAbacModule()" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-900 border border-slate-700">
+                  <option value="Finance" ${a.resOwnerDept === 'Finance' ? 'selected' : ''}>Finance</option>
+                  <option value="IT" ${a.resOwnerDept === 'IT' ? 'selected' : ''}>IT</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-400">Classification</label>
+                <select onchange="state.abac.resClassification = Number(this.value); renderAbacModule()" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-900 border border-slate-700">
+                  <option value="2" ${a.resClassification === 2 ? 'selected' : ''}>Niveau 2 (Interne)</option>
+                  <option value="3" ${a.resClassification === 3 ? 'selected' : ''}>Niveau 3 (Confidentiel)</option>
+                  <option value="4" ${a.resClassification === 4 ? 'selected' : ''}>Niveau 4 (Secret)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Environment -->
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div class="font-semibold text-cyan-300">3. Contexte / Environnement</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-400">Heure locale : <span class="font-mono text-white">${a.envHour}h00</span></label>
+                <input type="range" min="0" max="23" value="${a.envHour}" oninput="state.abac.envHour = Number(this.value); renderAbacModule()" class="w-full accent-cyan-500 mt-2" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-400">Réseau / IP</label>
+                <select onchange="state.abac.envNetwork = this.value; renderAbacModule()" class="w-full mt-1 px-2 py-1.5 rounded bg-slate-900 border border-slate-700">
+                  <option value="corporate_vpn" ${a.envNetwork === 'corporate_vpn' ? 'selected' : ''}>VPN Entreprise</option>
+                  <option value="public_wifi" ${a.envNetwork === 'public_wifi' ? 'selected' : ''}>Wi-Fi Public</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const rules = [
+        { label: 'user.department == resource.owner_department', detail: `${a.userDept} == ${a.resOwnerDept}`, pass: condDept },
+        { label: 'user.clearance >= resource.classification', detail: `Niv.${a.userClearance} >= Niv.${a.resClassification}`, pass: condClearance },
+        { label: 'env.hour BETWEEN 08:00 AND 19:00', detail: `${a.envHour}h00 dans les heures ouvrées`, pass: condTime },
+        { label: 'env.network == "corporate_vpn"', detail: `Réseau détecté : ${a.envNetwork}`, pass: condNet }
+      ];
+
+      visual.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Arbre d'Évaluation de Politique ABAC (PDP)</span>
+          <span class="text-xs font-mono font-bold px-3 py-1 rounded-lg ${decision ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'}">
+            ${decision ? 'PERMIT (200 OK)' : 'DENY (403 Forbidden)'}
+          </span>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          ${rules.map(rule => `
+            <div class="p-3 rounded-xl bg-slate-950 border ${rule.pass ? 'border-emerald-500/30' : 'border-rose-500/40'} flex items-center justify-between gap-2">
+              <div>
+                <div class="font-mono text-[11px] text-slate-200">${rule.label}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">${rule.detail}</div>
+              </div>
+              <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded ${rule.pass ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+                ${rule.pass ? 'TRUE' : 'FALSE'}
+              </span>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+          Contrairement au RBAC pur, l'ABAC bloque l'accès même à un directeur financier s'il tente d'exporter le document à <strong>23h00 depuis un Wi-Fi public</strong>.
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 14. MODULE 11 (AUTHZ #3): ACL (ACCESS CONTROL LIST)
+    // =========================================================================
+    function renderAclModule() {
+      const acl = state.acl;
+      const doc = acl.docs[acl.selectedDoc];
+      const controls = document.getElementById('controls-panel');
+      const visual = document.getElementById('visual-panel');
+
+      controls.innerHTML = `
+        <h3 class="text-sm font-semibold text-white">1. Sélectionner un Objet / Fichier</h3>
+        <div class="space-y-2">
+          ${Object.keys(acl.docs).map(docName => `
+            <button onclick="state.acl.selectedDoc = '${docName}'; state.acl.lastAclResult = null; renderAclModule()"
+              class="w-full text-left p-3 rounded-xl border text-xs transition flex items-center justify-between ${acl.selectedDoc === docName ? 'bg-cyan-950/40 border-cyan-500/50 text-white' : 'bg-slate-950 border-slate-800 text-slate-400'}">
+              <span class="font-mono">📄 ${docName}</span>
+              <span class="text-[10px] text-slate-400">Owner: ${acl.docs[docName].owner}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <hr class="border-slate-800" />
+
+        <h3 class="text-sm font-semibold text-white">2. Simuler un accès utilisateur</h3>
+        <div class="space-y-2 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-slate-400">Utilisateur</label>
+              <select onchange="state.acl.testUser = this.value; renderAclModule()" class="w-full mt-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700">
+                <option value="alice" ${acl.testUser === 'alice' ? 'selected' : ''}>alice</option>
+                <option value="thomas" ${acl.testUser === 'thomas' ? 'selected' : ''}>thomas</option>
+                <option value="sarah" ${acl.testUser === 'sarah' ? 'selected' : ''}>sarah</option>
+                <option value="externe_bob" ${acl.testUser === 'externe_bob' ? 'selected' : ''}>externe_bob (Absent ACL)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400">Opération</label>
+              <select onchange="state.acl.testAction = this.value; renderAclModule()" class="w-full mt-1 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700">
+                <option value="read" ${acl.testAction === 'read' ? 'selected' : ''}>Read (Lecture)</option>
+                <option value="write" ${acl.testAction === 'write' ? 'selected' : ''}>Write (Écriture)</option>
+                <option value="delete" ${acl.testAction === 'delete' ? 'selected' : ''}>Delete (Suppression)</option>
+              </select>
+            </div>
+          </div>
+          <button onclick="evaluateAclAccess()" class="w-full py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold transition">
+            Vérifier l'accès sur ${acl.selectedDoc}
+          </button>
+        </div>
+      `;
+
+      visual.innerHTML = `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">ACL attachée à : <span class="text-cyan-300 font-mono">${acl.selectedDoc}</span></span>
+            <span class="text-[11px] font-mono text-slate-500">Deny by default</span>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-slate-800">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-950 text-slate-400 font-mono text-[11px]">
+                <tr>
+                  <th class="p-2.5">Utilisateur (Subject)</th>
+                  <th class="p-2.5 text-center">Read</th>
+                  <th class="p-2.5 text-center">Write</th>
+                  <th class="p-2.5 text-center">Delete</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800 bg-slate-950/50">
+                ${doc.entries.map((entry, idx) => `
+                  <tr>
+                    <td class="p-2.5 font-mono text-slate-200">${entry.user} ${entry.user === doc.owner ? '<span class="text-[10px] text-amber-400">(Owner)</span>' : ''}</td>
+                    ${['read', 'write', 'delete'].map(perm => `
+                      <td class="p-2.5 text-center">
+                        <input type="checkbox" ${entry[perm] ? 'checked' : ''}
+                          onchange="toggleAclPerm(${idx}, '${perm}', this.checked)"
+                          class="accent-cyan-500 cursor-pointer" />
+                      </td>
+                    `).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          ${acl.lastAclResult ? `
+            <div class="p-3.5 rounded-xl border text-xs ${acl.lastAclResult.allowed ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+              <div class="font-bold font-mono">${acl.lastAclResult.status}</div>
+              <p class="mt-1">${acl.lastAclResult.detail}</p>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function toggleAclPerm(entryIndex, perm, checked) {
+      const doc = state.acl.docs[state.acl.selectedDoc];
+      doc.entries[entryIndex][perm] = checked;
+      renderAclModule();
+    }
+
+    function evaluateAclAccess() {
+      const acl = state.acl;
+      const doc = acl.docs[acl.selectedDoc];
+      const entry = doc.entries.find(e => e.user === acl.testUser);
+      const allowed = Boolean(entry && entry[acl.testAction]);
+
+      acl.lastAclResult = {
+        allowed,
+        status: allowed ? `200 OK — Accès "${acl.testAction.toUpperCase()}" autorisé` : `403 Forbidden — Accès "${acl.testAction.toUpperCase()}" refusé`,
+        detail: !entry
+          ? `L'utilisateur "${acl.testUser}" ne figure pas dans l'ACL de "${acl.selectedDoc}". Règle par défaut : DENY (protection anti-IDOR).`
+          : allowed
+            ? `Entrée ACL trouvée pour "${acl.testUser}" avec le bit "${acl.testAction}=true".`
+            : `Entrée ACL trouvée pour "${acl.testUser}", mais la permission "${acl.testAction}" est décochée (false).`
+      };
+      renderAclModule();
+    }
+
+    // =========================================================================
+    // 15. ESCAPING & BOOTSTRAP
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatJsonSafe(raw) {
+      try {
+        return JSON.stringify(JSON.parse(raw), null, 2);
+      } catch (e) {
+        return raw;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initModuleStates();
+      switchDomain('authn');
+    });
+  </script>
+</body>
+</html>
